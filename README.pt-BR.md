@@ -15,7 +15,7 @@ Sobe este serviço mais seu próprio Postgres e RabbitMQ. API em `localhost:8085
 
 ## Rodar como parte do sistema
 
-Implantado pelo chart Helm `orchestration` junto com os outros quatro serviços de backend e o frontend — ver [`../orchestration/README.pt-BR.md`](../orchestration/README.pt-BR.md). Acessado pelo Ingress compartilhado em `/api/payments/*` — `/api/payments/{orderId}` é somente admin, `/api/payments/checkout/{orderId}` é uma rota separada, voltada ao jogador e com verificação de posse, no mesmo prefixo (`../documentation/spec/notes.md` 40).
+Implantado pelo chart Helm [`orchestration`](https://github.com/tc2-fiap/orchestration) junto com os outros quatro serviços de backend e o frontend — ver [`../orchestration/README.pt-BR.md`](../orchestration/README.pt-BR.md). Acessado pelo Ingress compartilhado em `/api/payments/*` — `/api/payments/{orderId}` é somente admin, `/api/payments/checkout/{orderId}` é uma rota separada, voltada ao jogador e com verificação de posse, no mesmo prefixo (`../documentation/spec/notes.md` 40).
 
 ## O que tem aqui
 
