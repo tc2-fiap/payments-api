@@ -1,0 +1,36 @@
+replicaCount: 1
+
+image:
+  repository: payments-api
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  port: 8080
+
+paymentGateway:
+  # Ordered, comma-separated Strategy + Chain of Responsibility — see
+  # notes.md 38. "simulated" alone (the default) reproduces the original
+  # single-gateway behavior exactly. "abacatepay,mercadopago,simulated"
+  # tries each real gateway in turn per order and always keeps simulated
+  # as the guaranteed last resort.
+  providers: simulated
+  processingDelaySeconds: 5
+  polling:
+    intervalSeconds: 2
+    initialBackoffSeconds: 2
+    maxBackoffSeconds: 30
+    maxAttempts: 10
+
+abacatePay:
+  baseUrl: https://api.abacatepay.com/v1/
+
+mercadoPago:
+  baseUrl: https://api.mercadopago.com/
+
+postgres:
+  host: postgres
+  port: "5432"
+  database: fiap_games
+  username: payments_role
+  searchPath: payments

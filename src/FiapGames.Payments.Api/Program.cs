@@ -1,0 +1,159 @@
+using FiapGames.Payments.Api.Application.Abstractions;
+using FiapGames.Payments.Api.Application.Gateways;
+using FiapGames.Payments.Api.Application.Services;
+using FiapGames.Payments.Api.Consumers;
+using FiapGames.Payments.Api.Endpoints;
+using FiapGames.Payments.Api.Infrastructure.BackgroundServices;
+using FiapGames.Payments.Api.Infrastructure.Gateways;
+using FiapGames.Payments.Api.Infrastructure.Persistence;
+using FiapGames.Shared.Infrastructure.Extensions;
+using MassTransit;
+using Microsoft.EntityFrameworkCore;
+using Serilog;
+using Serilog.Formatting.Compact;
+
+Log.Logger = new LoggerConfiguration()
+    .Enrich.FromLogContext()
+    .WriteTo.Console(new CompactJsonFormatter())
+    .CreateBootstrapLogger();
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Host.UseSerilog((context, services, configuration) => configuration
+    .ReadFrom.Configuration(context.Configuration)
+    .Enrich.FromLogContext()
+    .WriteTo.Console(new CompactJsonFormatter()));
+
+// Built from parts, not a single ConnectionStrings entry, so only the
+// password needs to come from a Kubernetes Secret — host/port/database/
+// username/schema are non-secret ConfigMap values.
+var postgresConnectionString =
+    $"Host={builder.Configuration["Postgres:Host"] ?? "localhost"};" +
+    $"Port={builder.Configuration["Postgres:Port"] ?? "5432"};" +
+    $"Database={builder.Configuration["Postgres:Database"] ?? "fiap_games"};" +
+    $"Username={builder.Configuration["Postgres:Username"] ?? "payments_role"};" +
+    $"Password={builder.Configuration["Postgres:Password"]};" +
+    $"Search Path={builder.Configuration["Postgres:SearchPath"] ?? "payments"}";
+
+builder.Services.AddDbContext<PaymentsDbContext>(options =>
+    options.UseNpgsql(postgresConnectionString));
+
+builder.Services.AddJwtAuthentication(builder.Configuration);
+builder.Services.AddGlobalExceptionHandling();
+
+builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+builder.Services.AddScoped<PaymentFinalizationService>();
+
+builder.Services.Configure<SimulatedPaymentGatewayOptions>(
+    builder.Configuration.GetSection(SimulatedPaymentGatewayOptions.SectionName));
+builder.Services.Configure<PaymentPollingOptions>(
+    builder.Configuration.GetSection(PaymentPollingOptions.SectionName));
+builder.Services.Configure<AbacatePayOptions>(
+    builder.Configuration.GetSection(AbacatePayOptions.SectionName));
+builder.Services.Configure<MercadoPagoOptions>(
+    builder.Configuration.GetSection(MercadoPagoOptions.SectionName));
+
+// Every provider is registered under all three provider-side interfaces
+// it implements, keyed by its own name — this is the whole extension
+// point. A future gateway is one new class + these same three lines +
+// its name appended to PaymentGateway:Providers below; nothing else in
+// this file, the chain, the consumer, or the poller changes. See
+// notes.md 38.
+builder.Services.AddKeyedScoped<IPaymentGateway, SimulatedPaymentGateway>(SimulatedPaymentGateway.ProviderName);
+
+builder.Services.AddHttpClient<AbacatePayGateway>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["AbacatePay:BaseUrl"] ?? "https://api.abacatepay.com/v1/");
+});
+builder.Services.AddKeyedScoped<IPaymentGateway>(AbacatePayGateway.ProviderName, (sp, _) => sp.GetRequiredService<AbacatePayGateway>());
+builder.Services.AddKeyedScoped<IPaymentStatusChecker>(AbacatePayGateway.ProviderName, (sp, _) => sp.GetRequiredService<AbacatePayGateway>());
+builder.Services.AddKeyedScoped<IPaymentWebhookHandler>(AbacatePayGateway.ProviderName, (sp, _) => sp.GetRequiredService<AbacatePayGateway>());
+
+builder.Services.AddHttpClient<MercadoPagoGateway>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["MercadoPago:BaseUrl"] ?? "https://api.mercadopago.com/");
+});
+builder.Services.AddKeyedScoped<IPaymentGateway>(MercadoPagoGateway.ProviderName, (sp, _) => sp.GetRequiredService<MercadoPagoGateway>());
+builder.Services.AddKeyedScoped<IPaymentStatusChecker>(MercadoPagoGateway.ProviderName, (sp, _) => sp.GetRequiredService<MercadoPagoGateway>());
+builder.Services.AddKeyedScoped<IPaymentWebhookHandler>(MercadoPagoGateway.ProviderName, (sp, _) => sp.GetRequiredService<MercadoPagoGateway>());
+
+// Strategy + Chain of Responsibility, selected by an ordered, comma-
+// separated ConfigMap value — swappable with no rebuild, per
+// instructions.md §5. "simulated" alone reproduces today's exact
+// behavior; "abacatepay,mercadopago,simulated" tries each real gateway in
+// turn and always keeps simulated as the guaranteed last resort, per
+// notes.md 4's original "fallback when the tunnel misbehaves" resolution.
+var paymentGatewayProviders = (builder.Configuration["PaymentGateway:Providers"] ?? SimulatedPaymentGateway.ProviderName)
+    .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+builder.Services.AddScoped<IPaymentGateway>(sp => new PaymentGatewayChain(
+    paymentGatewayProviders.Select(name => sp.GetRequiredKeyedService<IPaymentGateway>(name)).ToList(),
+    sp.GetRequiredService<ILogger<PaymentGatewayChain>>()));
+
+// Active confirmation path for real gateways — see notes.md 38 for why
+// this stands in for the (also built, but dormant) webhook receiver.
+builder.Services.AddScoped<PaymentStatusPollingWorker>();
+builder.Services.AddHostedService<PaymentStatusPollingService>();
+
+builder.Services.AddMassTransit(x =>
+{
+    x.AddConsumer<OrderPlacedConsumer>();
+
+    x.UsingRabbitMq((context, cfg) =>
+    {
+        cfg.Host(
+            builder.Configuration["RabbitMq:Host"] ?? "localhost",
+            builder.Configuration["RabbitMq:VirtualHost"] ?? "/",
+            h =>
+            {
+                h.Username(builder.Configuration["RabbitMq:Username"] ?? "guest");
+                h.Password(builder.Configuration["RabbitMq:Password"] ?? "guest");
+            });
+
+        // Explicit, service-scoped endpoint name for consistency with the
+        // other services — see orders-api's Program.cs for why relying on
+        // MassTransit's default (namespace-blind) naming is unsafe.
+        cfg.ReceiveEndpoint("payments-api-order-placed", e =>
+        {
+            e.ConfigureConsumer<OrderPlacedConsumer>(context);
+        });
+    });
+});
+
+builder.Services.AddHealthChecks();
+
+var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+    db.Database.Migrate();
+
+    // Fail fast on a cold start: an unknown name in PaymentGateway:Providers
+    // (a typo, or a gateway config forgot to register) would otherwise only
+    // surface lazily on the first OrderPlacedEvent this pod consumes.
+    scope.ServiceProvider.GetRequiredService<IPaymentGateway>();
+}
+
+app.UseExceptionHandler();
+
+app.UseSerilogRequestLogging();
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapHealthChecks("/health");
+
+app.MapPaymentsEndpoints();
+app.MapPaymentWebhookEndpoints();
+
+try
+{
+    app.Run();
+}
+finally
+{
+    Log.CloseAndFlush();
+}
+
+public partial class Program;

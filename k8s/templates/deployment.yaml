@@ -1,0 +1,188 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments-api
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    app: payments-api
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: payments-api
+  template:
+    metadata:
+      labels:
+        app: payments-api
+    spec:
+      initContainers:
+        # See users-api's deployment.yaml for why this guards against a
+        # transient crash on a genuinely cold cluster bring-up.
+        - name: wait-for-postgres
+          image: postgres:16-alpine
+          command:
+            - sh
+            - -c
+            - until pg_isready -h "$POSTGRES_HOST" -p "$POSTGRES_PORT"; do echo waiting for postgres; sleep 2; done
+          env:
+            - name: POSTGRES_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: POSTGRES_HOST
+            - name: POSTGRES_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: POSTGRES_PORT
+      containers:
+        - name: payments-api
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8080
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: "Production"
+            - name: Postgres__Host
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: POSTGRES_HOST
+            - name: Postgres__Port
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: POSTGRES_PORT
+            - name: Postgres__Database
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: POSTGRES_DATABASE
+            - name: Postgres__Username
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: POSTGRES_USERNAME
+            - name: Postgres__SearchPath
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: POSTGRES_SEARCHPATH
+            - name: Postgres__Password
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: PAYMENTS_DB_PASSWORD
+            - name: RabbitMq__Host
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: RABBITMQ_HOST
+            - name: RabbitMq__VirtualHost
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: RABBITMQ_VIRTUALHOST
+            - name: RabbitMq__Username
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq-credentials
+                  key: RABBITMQ_DEFAULT_USER
+            - name: RabbitMq__Password
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq-credentials
+                  key: RABBITMQ_DEFAULT_PASS
+            - name: Jwt__Secret
+              valueFrom:
+                secretKeyRef:
+                  name: jwt-credentials
+                  key: JWT_SECRET
+            - name: Jwt__Issuer
+              valueFrom:
+                configMapKeyRef:
+                  name: jwt-config
+                  key: JWT_ISSUER
+            - name: Jwt__Audience
+              valueFrom:
+                configMapKeyRef:
+                  name: jwt-config
+                  key: JWT_AUDIENCE
+            - name: Jwt__ExpiryMinutes
+              valueFrom:
+                configMapKeyRef:
+                  name: jwt-config
+                  key: JWT_EXPIRY_MINUTES
+            - name: PaymentGateway__Providers
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: PAYMENT_GATEWAY_PROVIDERS
+            - name: PaymentGateway__ProcessingDelaySeconds
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: PAYMENT_PROCESSING_DELAY_SECONDS
+            - name: PaymentGateway__Polling__IntervalSeconds
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: PAYMENT_POLLING_INTERVAL_SECONDS
+            - name: PaymentGateway__Polling__InitialBackoffSeconds
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: PAYMENT_POLLING_INITIAL_BACKOFF_SECONDS
+            - name: PaymentGateway__Polling__MaxBackoffSeconds
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: PAYMENT_POLLING_MAX_BACKOFF_SECONDS
+            - name: PaymentGateway__Polling__MaxAttempts
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: PAYMENT_POLLING_MAX_ATTEMPTS
+            - name: AbacatePay__BaseUrl
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: ABACATEPAY_BASE_URL
+            - name: AbacatePay__ApiKey
+              valueFrom:
+                secretKeyRef:
+                  name: abacatepay-credentials
+                  key: ABACATEPAY_API_KEY
+            - name: AbacatePay__WebhookSecret
+              valueFrom:
+                secretKeyRef:
+                  name: abacatepay-credentials
+                  key: ABACATEPAY_WEBHOOK_SECRET
+            - name: MercadoPago__BaseUrl
+              valueFrom:
+                configMapKeyRef:
+                  name: payments-api-config
+                  key: MERCADOPAGO_BASE_URL
+            - name: MercadoPago__AccessToken
+              valueFrom:
+                secretKeyRef:
+                  name: mercadopago-credentials
+                  key: MERCADOPAGO_ACCESS_TOKEN
+            - name: MercadoPago__WebhookSecret
+              valueFrom:
+                secretKeyRef:
+                  name: mercadopago-credentials
+                  key: MERCADOPAGO_WEBHOOK_SECRET
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 10

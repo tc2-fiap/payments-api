@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: payments-api-config
+  namespace: {{ .Values.global.namespace }}
+data:
+  RABBITMQ_HOST: "rabbitmq"
+  RABBITMQ_VIRTUALHOST: "/"
+  PAYMENT_GATEWAY_PROVIDERS: {{ .Values.paymentGateway.providers | quote }}
+  PAYMENT_PROCESSING_DELAY_SECONDS: {{ .Values.paymentGateway.processingDelaySeconds | quote }}
+  PAYMENT_POLLING_INTERVAL_SECONDS: {{ .Values.paymentGateway.polling.intervalSeconds | quote }}
+  PAYMENT_POLLING_INITIAL_BACKOFF_SECONDS: {{ .Values.paymentGateway.polling.initialBackoffSeconds | quote }}
+  PAYMENT_POLLING_MAX_BACKOFF_SECONDS: {{ .Values.paymentGateway.polling.maxBackoffSeconds | quote }}
+  PAYMENT_POLLING_MAX_ATTEMPTS: {{ .Values.paymentGateway.polling.maxAttempts | quote }}
+  ABACATEPAY_BASE_URL: {{ .Values.abacatePay.baseUrl | quote }}
+  MERCADOPAGO_BASE_URL: {{ .Values.mercadoPago.baseUrl | quote }}
+  POSTGRES_HOST: {{ .Values.postgres.host | quote }}
+  POSTGRES_PORT: {{ .Values.postgres.port | quote }}
+  POSTGRES_DATABASE: {{ .Values.postgres.database | quote }}
+  POSTGRES_USERNAME: {{ .Values.postgres.username | quote }}
+  POSTGRES_SEARCHPATH: {{ .Values.postgres.searchPath | quote }}
