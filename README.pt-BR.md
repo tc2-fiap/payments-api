@@ -24,7 +24,7 @@ Implantado pelo chart Helm [`orchestration`](https://github.com/tc2-fiap/orchest
 - `GET /api/payments/{orderId}` — somente admin, payloads brutos completos do gateway.
 - `GET /api/payments/admin` — somente admin, paginado, filtrável por `status`/`from`/`to`; todo pagamento entre todos os pedidos, não só um — a mesma tabela `Payment` do `/{orderId}` acima, listada de todo o sistema (`../documentation/spec/notes.md` 43).
 - `GET /api/payments/checkout/{orderId}` — qualquer usuário autenticado, só para o *próprio* pedido (divergência em `Payment.UserId` → `404`); uma visão restrita (status, gateway, preço e o QR code/código copia-e-cola PIX quando existir) é o que a página de checkout do frontend exibe.
-- `IPaymentGateway` é substituível via configuração (`PaymentGateway:Providers`, uma lista ordenada separada por vírgulas) — `SimulatedPaymentGateway`, `AbacatePayGateway` e `MercadoPagoGateway` estão todos construídos. Gateways reais confirmam de forma assíncrona: uma cobrança pode retornar `Processing`, e um `PaymentStatusPollingService` em background consulta o endpoint de status do provedor até resolver. Um receptor de webhook (`POST /api/payments/webhooks/{provider}`) também está construído, mas inativo nesta topologia local — ver [`../documentation/spec/notes.md`](../documentation/spec/notes.md) 38.
+- `IPaymentGateway` é substituível via configuração (`PaymentGateway:Providers`, uma lista ordenada separada por vírgulas) — `SimulatedPaymentGateway`, `AbacatePayGateway` e `MercadoPagoGateway` estão todos construídos. Gateways reais confirmam de forma assíncrona: uma cobrança pode retornar `Processing`, e um `PaymentStatusPollingService` em background consulta o endpoint de status do provedor até resolver. Um receptor de webhook (`POST /api/payments/webhooks/{provider}`) também está construído, mas inativo nesta topologia local — ver [`notes.md`](https://github.com/tc2-fiap/documentation/blob/main/spec/notes.md) 38.
 
 ## Testar
 
@@ -34,4 +34,4 @@ cd tests/FiapGames.Payments.Tests && dotnet test
 
 ## Documentação
 
-A arquitetura completa, os contratos de eventos e o registro de decisões do projeto vivem em [`../documentation/`](../documentation/) (também publicado em [github.com/tc2-fiap/documentation](https://github.com/tc2-fiap/documentation)) — ver [`DOCUMENTATION.pt-BR.md`](../documentation/narrative/DOCUMENTATION.pt-BR.md) e [`instructions.md`](../documentation/spec/instructions.md) §4.4 (em inglês).
+A arquitetura completa, os contratos de eventos e o registro de decisões do projeto vivem no repositório `documentation` — [`github.com/tc2-fiap/documentation`](https://github.com/tc2-fiap/documentation) (ou `../documentation/` se você o tiver clonado como irmão) — ver [`DOCUMENTATION.pt-BR.md`](https://github.com/tc2-fiap/documentation/blob/main/narrative/DOCUMENTATION.pt-BR.md) e [`instructions.md`](https://github.com/tc2-fiap/documentation/blob/main/spec/instructions.md) §4.4 (em inglês).

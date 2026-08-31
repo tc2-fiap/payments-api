@@ -24,7 +24,7 @@ Deployed by the [`orchestration`](https://github.com/tc2-fiap/orchestration) Hel
 - `GET /api/payments/{orderId}` — admin-only, full raw gateway payloads.
 - `GET /api/payments/admin` — admin-only, paginated, filterable by `status`/`from`/`to`; every payment across every order, not just one — the same `Payment` table as `/{orderId}` above, listed system-wide (`../documentation/spec/notes.md` 43).
 - `GET /api/payments/checkout/{orderId}` — any authenticated user, for their *own* order only (`Payment.UserId` mismatch → `404`); a narrow view (status, gateway, price, and the PIX QR/copy-paste code when one exists) is what the frontend's checkout page renders.
-- `IPaymentGateway` is swappable via config (`PaymentGateway:Providers`, an ordered comma-separated list) — `SimulatedPaymentGateway`, `AbacatePayGateway`, and `MercadoPagoGateway` are all built. Real gateways confirm asynchronously: a charge can return `Processing`, and a background `PaymentStatusPollingService` polls the provider's own status endpoint until it resolves. A webhook receiver (`POST /api/payments/webhooks/{provider}`) is also built, but dormant in this local topology — see [`../documentation/spec/notes.md`](../documentation/spec/notes.md) 38.
+- `IPaymentGateway` is swappable via config (`PaymentGateway:Providers`, an ordered comma-separated list) — `SimulatedPaymentGateway`, `AbacatePayGateway`, and `MercadoPagoGateway` are all built. Real gateways confirm asynchronously: a charge can return `Processing`, and a background `PaymentStatusPollingService` polls the provider's own status endpoint until it resolves. A webhook receiver (`POST /api/payments/webhooks/{provider}`) is also built, but dormant in this local topology — see [`notes.md`](https://github.com/tc2-fiap/documentation/blob/main/spec/notes.md) 38.
 
 ## Test
 
@@ -34,4 +34,4 @@ cd tests/FiapGames.Payments.Tests && dotnet test
 
 ## Documentation
 
-Full architecture, event contracts, and the project-wide decision record live in [`../documentation/`](../documentation/) (also published at [github.com/tc2-fiap/documentation](https://github.com/tc2-fiap/documentation)) — see [`DOCUMENTATION.en-US.md`](../documentation/narrative/DOCUMENTATION.en-US.md) and [`instructions.md`](../documentation/spec/instructions.md) §4.4.
+Full architecture, event contracts, and the project-wide decision record live in the `documentation` repo — [`github.com/tc2-fiap/documentation`](https://github.com/tc2-fiap/documentation) (or `../documentation/` if you have it cloned as a sibling) — see [`DOCUMENTATION.en-US.md`](https://github.com/tc2-fiap/documentation/blob/main/narrative/DOCUMENTATION.en-US.md) and [`instructions.md`](https://github.com/tc2-fiap/documentation/blob/main/spec/instructions.md) §4.4.
