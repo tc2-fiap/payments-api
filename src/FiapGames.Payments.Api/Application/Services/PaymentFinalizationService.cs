@@ -41,7 +41,7 @@ public sealed class PaymentFinalizationService
         await _repository.SaveChangesAsync(cancellationToken);
 
         await _publishEndpoint.Publish(
-            new PaymentProcessedEvent(payment.OrderId, payment.UserId, payment.GameId, payment.ToContractStatus()),
+            new PaymentProcessedEvent(payment.OrderId, payment.UserId, payment.ToContractStatus()),
             cancellationToken);
 
         _logger.LogInformation("Payment for order {OrderId} finalized as {Status}", orderId, finalStatus);

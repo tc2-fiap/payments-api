@@ -39,12 +39,12 @@ public sealed class OrderPlacedConsumer : IConsumer<OrderPlacedEvent>
             return;
         }
 
-        _logger.LogInformation("Processing payment for order {OrderId} at price {Price}", message.OrderId, message.Price);
+        _logger.LogInformation("Processing payment for order {OrderId} at price {Price}", message.OrderId, message.TotalPrice);
 
-        var result = await _gateway.ChargeAsync(message.OrderId, message.Price, context.CancellationToken);
+        var result = await _gateway.ChargeAsync(message.OrderId, message.TotalPrice, context.CancellationToken);
 
         var initialPollAt = DateTime.UtcNow.AddSeconds(_pollingOptions.InitialBackoffSeconds);
-        var payment = new Payment(message.OrderId, message.UserId, message.GameId, message.Price, result, initialPollAt);
+        var payment = new Payment(message.OrderId, message.UserId, message.TotalPrice, result, initialPollAt);
         await _repository.AddAsync(payment, context.CancellationToken);
         await _repository.SaveChangesAsync(context.CancellationToken);
 
@@ -57,7 +57,7 @@ public sealed class OrderPlacedConsumer : IConsumer<OrderPlacedEvent>
             return;
         }
 
-        await context.Publish(new PaymentProcessedEvent(message.OrderId, message.UserId, message.GameId, payment.ToContractStatus()));
+        await context.Publish(new PaymentProcessedEvent(message.OrderId, message.UserId, payment.ToContractStatus()));
 
         _logger.LogInformation("Payment for order {OrderId} resulted in {Status}", message.OrderId, result.Status);
     }

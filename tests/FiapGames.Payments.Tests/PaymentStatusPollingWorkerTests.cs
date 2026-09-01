@@ -29,7 +29,7 @@ public class PaymentStatusPollingWorkerTests
     }
 
     private static Payment ProcessingPayment(string gateway = "abacatepay", string? externalReference = "pix_char_123") =>
-        new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 29.99m,
+        new(Guid.NewGuid(), Guid.NewGuid(), 29.99m,
             new PaymentGatewayResult(gateway, PaymentAttemptStatus.Processing, externalReference, "{}", "{}"),
             DateTime.UtcNow);
 

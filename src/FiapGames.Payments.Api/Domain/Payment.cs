@@ -14,8 +14,6 @@ public sealed class Payment : Entity
 
     public Guid UserId { get; private set; }
 
-    public Guid GameId { get; private set; }
-
     public decimal Price { get; private set; }
 
     public PaymentAttemptStatus Status { get; private set; }
@@ -53,11 +51,10 @@ public sealed class Payment : Entity
 
     private Payment() { }
 
-    public Payment(Guid orderId, Guid userId, Guid gameId, decimal price, PaymentGatewayResult result, DateTime initialPollDelayFromUtc)
+    public Payment(Guid orderId, Guid userId, decimal price, PaymentGatewayResult result, DateTime initialPollDelayFromUtc)
     {
         OrderId = orderId;
         UserId = userId;
-        GameId = gameId;
         Price = price;
         Status = result.Status;
         Gateway = result.Provider;

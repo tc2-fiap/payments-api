@@ -26,7 +26,7 @@ public class OrderPlacedConsumerTests
     [Fact]
     public async Task Consume_WhenPaymentAlreadyExistsForOrder_SkipsWithoutChargingAgain()
     {
-        var message = new OrderPlacedEvent(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 29.99m);
+        var message = new OrderPlacedEvent(Guid.NewGuid(), Guid.NewGuid(), new[] { Guid.NewGuid() }, 29.99m);
         _repository.ExistsForOrderAsync(message.OrderId, Arg.Any<CancellationToken>()).Returns(true);
 
         var context = Substitute.For<ConsumeContext<OrderPlacedEvent>>();
@@ -41,9 +41,9 @@ public class OrderPlacedConsumerTests
     [Fact]
     public async Task Consume_WhenGatewayApproves_ChargesPersistsAndPublishesImmediately()
     {
-        var message = new OrderPlacedEvent(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 29.99m);
+        var message = new OrderPlacedEvent(Guid.NewGuid(), Guid.NewGuid(), new[] { Guid.NewGuid() }, 29.99m);
         _repository.ExistsForOrderAsync(message.OrderId, Arg.Any<CancellationToken>()).Returns(false);
-        _gateway.ChargeAsync(message.OrderId, message.Price, Arg.Any<CancellationToken>())
+        _gateway.ChargeAsync(message.OrderId, message.TotalPrice, Arg.Any<CancellationToken>())
             .Returns(new PaymentGatewayResult("simulated", PaymentAttemptStatus.Approved, null, "{}", "{}"));
 
         var context = Substitute.For<ConsumeContext<OrderPlacedEvent>>();
@@ -59,9 +59,9 @@ public class OrderPlacedConsumerTests
     [Fact]
     public async Task Consume_WhenGatewayResultIsProcessing_PersistsButDoesNotPublishYet()
     {
-        var message = new OrderPlacedEvent(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 29.99m);
+        var message = new OrderPlacedEvent(Guid.NewGuid(), Guid.NewGuid(), new[] { Guid.NewGuid() }, 29.99m);
         _repository.ExistsForOrderAsync(message.OrderId, Arg.Any<CancellationToken>()).Returns(false);
-        _gateway.ChargeAsync(message.OrderId, message.Price, Arg.Any<CancellationToken>())
+        _gateway.ChargeAsync(message.OrderId, message.TotalPrice, Arg.Any<CancellationToken>())
             .Returns(new PaymentGatewayResult("abacatepay", PaymentAttemptStatus.Processing, "pix_char_123", "{}", "{}"));
 
         var context = Substitute.For<ConsumeContext<OrderPlacedEvent>>();

@@ -36,9 +36,6 @@ namespace FiapGames.Payments.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<Guid>("GameId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("Gateway")
                         .IsRequired()
                         .HasMaxLength(50)
