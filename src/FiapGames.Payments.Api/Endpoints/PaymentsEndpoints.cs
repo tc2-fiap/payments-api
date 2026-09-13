@@ -9,7 +9,7 @@ namespace FiapGames.Payments.Api.Endpoints;
 
 public static class PaymentsEndpoints
 {
-    public static IEndpointRouteBuilder MapPaymentsEndpoints(this IEndpointRouteBuilder endpoints)
+    public static IEndpointRouteBuilder MapPaymentsEndpoints(this IEndpointRouteBuilder endpoints, Func<IResult> getVersion)
     {
         var group = endpoints.MapGroup("/api/payments")
             .WithTags("Payments")
@@ -36,6 +36,12 @@ public static class PaymentsEndpoints
 
             return Result.Success(PaymentResponse.FromDomain(payment)).ToHttpResult();
         });
+
+        // Admin-dashboard-facing twin of the bare /version (see Program.cs):
+        // same handler, reached via the Ingress like any other route in
+        // this group — already Admin-gated at the group level (line 16),
+        // no extra role check needed.
+        group.MapGet("/version", getVersion);
 
         // Player-facing — any authenticated user, ownership enforced below,
         // not a role. Its own group since the admin group above is
