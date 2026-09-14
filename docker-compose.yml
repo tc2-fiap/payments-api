@@ -35,8 +35,8 @@ services:
 
   payments-api:
     build:
-      context: ./src/FiapGames.Payments.Api
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: src/FiapGames.Payments.Api/Dockerfile
     restart: unless-stopped
     ports:
       - "8085:8080"
