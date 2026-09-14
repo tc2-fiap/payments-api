@@ -98,6 +98,7 @@ builder.Services.AddHostedService<PaymentStatusPollingService>();
 builder.Services.AddMassTransit(x =>
 {
     x.AddConsumer<OrderPlacedConsumer>();
+    x.AddConsumer<TokenRevokedConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {
@@ -116,6 +117,11 @@ builder.Services.AddMassTransit(x =>
         cfg.ReceiveEndpoint("payments-api-order-placed", e =>
         {
             e.ConfigureConsumer<OrderPlacedConsumer>(context);
+        });
+
+        cfg.ReceiveEndpoint("payments-api-token-revoked", e =>
+        {
+            e.ConfigureConsumer<TokenRevokedConsumer>(context);
         });
     });
 });
