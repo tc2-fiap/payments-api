@@ -15,7 +15,7 @@ Brings up this service plus its own Postgres and RabbitMQ. API on `localhost:808
 
 ## Run as part of the system
 
-Deployed by the [`orchestration`](https://github.com/tc2-fiap/orchestration) Helm chart alongside the other four backend services and the frontend — see [`../orchestration/README.en-US.md`](../orchestration/README.en-US.md). Reached through the shared Ingress at `/api/payments/*` — `/api/payments/{orderId}` is admin-only, `/api/payments/checkout/{orderId}` is a separate, player-facing, ownership-checked route on the same prefix (`../documentation/spec/notes.md` 40).
+Deployed by the [`orchestration`](https://github.com/tc2-fiap/orchestration) Helm chart alongside the other services and the frontend — see [`../orchestration/README.en-US.md`](../orchestration/README.en-US.md). Reached through the Kong API Gateway (the single entry point) at `/api/payments/*` — `/api/payments/{orderId}` is admin-only, `/api/payments/checkout/{orderId}` is a separate, player-facing, ownership-checked route on the same prefix (`../documentation/spec/notes.md` 40).
 
 ## What's here
 
