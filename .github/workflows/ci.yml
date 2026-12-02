@@ -34,8 +34,17 @@ jobs:
       - name: Build
         run: dotnet build tests/FiapGames.Payments.Tests/FiapGames.Payments.Tests.csproj --no-restore --configuration Release
 
-      - name: Test
-        run: dotnet test tests/FiapGames.Payments.Tests/FiapGames.Payments.Tests.csproj --no-build --configuration Release --verbosity normal
+      # Unit AND integration tests: Testcontainers starts real Postgres/MongoDB/Redis/DynamoDB Local on the runner (Docker is
+      # preinstalled on ubuntu-latest). Coverage excludes generated code only (see the runsettings).
+      - name: Test (with coverage)
+        run: dotnet test tests/FiapGames.Payments.Tests/FiapGames.Payments.Tests.csproj --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage" --settings tests/FiapGames.Payments.Tests/coverlet.runsettings --results-directory ./coverage
+
+      - name: Coverage floor (40% of lines)
+        run: |
+          file="$(find coverage -name coverage.cobertura.xml | head -1)"
+          rate="$(grep -o 'line-rate="[0-9.]*"' "$file" | head -1 | cut -d'"' -f2)"
+          echo "line coverage: $(awk -v r="$rate" 'BEGIN{printf "%.1f", r*100}')%"
+          awk -v r="$rate" 'BEGIN{exit !(r*100 < 40)}' && { echo "::error::line coverage is below the 40% floor"; exit 1; } || true
 
   dependency-audit:
     name: Dependency audit (known vulnerabilities)
