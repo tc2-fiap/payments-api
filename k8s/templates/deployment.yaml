@@ -18,6 +18,8 @@ spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 1654
+        seccompProfile:
+          type: RuntimeDefault
       automountServiceAccountToken: false
       initContainers:
         # See users-api's deployment.yaml for why this guards against a
@@ -55,6 +57,7 @@ spec:
         - name: payments-api
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           resources:
@@ -69,6 +72,8 @@ spec:
           ports:
             - containerPort: 8080
           env:
+            - name: HOME
+              value: /tmp
             - name: ASPNETCORE_ENVIRONMENT
               value: "Production"
             - name: Postgres__Host
@@ -201,6 +206,9 @@ spec:
                 secretKeyRef:
                   name: mercadopago-credentials
                   key: MERCADOPAGO_WEBHOOK_SECRET
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           readinessProbe:
             httpGet:
               path: /health
@@ -213,3 +221,6 @@ spec:
               port: 8080
             initialDelaySeconds: 20
             periodSeconds: 10
+      volumes:
+        - name: tmp
+          emptyDir: {}
