@@ -14,10 +14,12 @@ public sealed class PaymentFinalizationService
 {
     private readonly IPaymentRepository _repository;
     private readonly IPublishEndpoint _publishEndpoint;
+    private readonly IBusinessMetrics _metrics;
     private readonly ILogger<PaymentFinalizationService> _logger;
 
-    public PaymentFinalizationService(IPaymentRepository repository, IPublishEndpoint publishEndpoint, ILogger<PaymentFinalizationService> logger)
+    public PaymentFinalizationService(IPaymentRepository repository, IPublishEndpoint publishEndpoint, IBusinessMetrics metrics, ILogger<PaymentFinalizationService> logger)
     {
+        _metrics = metrics;
         _repository = repository;
         _publishEndpoint = publishEndpoint;
         _logger = logger;
@@ -40,9 +42,13 @@ public sealed class PaymentFinalizationService
 
         await _repository.SaveChangesAsync(cancellationToken);
 
+        var contractStatus = payment.ToContractStatus();
         await _publishEndpoint.Publish(
-            new PaymentProcessedEvent(payment.OrderId, payment.UserId, payment.ToContractStatus()),
+            new PaymentProcessedEvent(payment.OrderId, payment.UserId, contractStatus),
             cancellationToken);
+
+        // Counted only here: Finalize returned true (so a duplicate confirmation never gets this far) and the save succeeded.
+        _metrics.PaymentFinalized(payment.Gateway, contractStatus);
 
         _logger.LogInformation("Payment for order {OrderId} finalized as {Status}", orderId, finalStatus);
         return true;

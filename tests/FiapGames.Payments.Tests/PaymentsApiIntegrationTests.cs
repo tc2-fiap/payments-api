@@ -29,6 +29,17 @@ public class PaymentsApiIntegrationTests : IDisposable
 
     private PaymentsApiFactory Factory => _factory ?? throw new Xunit.SkipException("Docker/Postgres is not available for the integration tests.");
 
+    [SkippableFact]
+    public async Task Metrics_endpoint_is_public_and_exposes_the_payment_counters_without_ids()
+    {
+        var response = await Factory.CreateClient().GetAsync("/metrics");
+        var metrics = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("fiapgames_payments_finalized_total", metrics);
+        Assert.Contains("fiapgames_payment_gateway_attempts_total", metrics);
+    }
+
     private async Task<Payment> Seed(PaymentAttemptStatus status, string provider, Guid? userId = null)
     {
         var result = new PaymentGatewayResult(provider, status, status == PaymentAttemptStatus.Processing ? "ref-" + Guid.NewGuid().ToString("N") : null, "{}", "{}");

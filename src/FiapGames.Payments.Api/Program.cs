@@ -6,9 +6,11 @@ using FiapGames.Payments.Api.Endpoints;
 using FiapGames.Payments.Api.Infrastructure.BackgroundServices;
 using FiapGames.Payments.Api.Infrastructure.Gateways;
 using FiapGames.Payments.Api.Infrastructure.Persistence;
+using FiapGames.Payments.Api.Infrastructure.Telemetry;
 using FiapGames.Shared.Infrastructure.Extensions;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using Prometheus;
 using Serilog;
 using Serilog.Formatting.Compact;
 
@@ -44,6 +46,7 @@ builder.Services.AddDbContext<PaymentsDbContext>(options =>
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddGlobalExceptionHandling();
 
+builder.Services.AddSingleton<IBusinessMetrics, PrometheusBusinessMetrics>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<PaymentFinalizationService>();
 
@@ -91,7 +94,8 @@ var paymentGatewayProviders = (builder.Configuration["PaymentGateway:Providers"]
 
 builder.Services.AddScoped<IPaymentGateway>(sp => new PaymentGatewayChain(
     paymentGatewayProviders.Select(name => sp.GetRequiredKeyedService<IPaymentGateway>(name)).ToList(),
-    sp.GetRequiredService<ILogger<PaymentGatewayChain>>()));
+    sp.GetRequiredService<ILogger<PaymentGatewayChain>>(),
+    sp.GetRequiredService<IBusinessMetrics>()));
 
 // Active confirmation path for real gateways — see notes.md 38 for why
 // this stands in for the (also built, but dormant) webhook receiver.
@@ -144,6 +148,16 @@ using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<IPaymentGateway>();
 }
 
+// Prometheus request metrics (latency histogram, count by status code).
+// Deliberately the FIRST middleware, outside UseExceptionHandler: an unhandled
+// exception only becomes a 500 once the exception handler has run, so metrics
+// placed inside it never see that status and silently drop every 5xx -- found
+// by measurement (6 real 500s absent from the error-rate panel). It also runs
+// before authentication, so 401/403 are counted. The /metrics endpoint is
+// cluster-internal only: Kong has no route to it and a NetworkPolicy lets
+// only Prometheus reach this pod's port.
+app.UseHttpMetrics();
+
 app.UseExceptionHandler();
 
 app.UseSerilogRequestLogging();
@@ -166,6 +180,7 @@ static IResult GetVersion()
 }
 
 app.MapHealthChecks("/health");
+app.MapMetrics();
 app.MapGet("/version", GetVersion);
 
 app.MapPaymentsEndpoints(GetVersion);

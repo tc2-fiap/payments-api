@@ -12,17 +12,20 @@ public sealed class OrderPlacedConsumer : IConsumer<OrderPlacedEvent>
     private readonly IPaymentGateway _gateway;
     private readonly IPaymentRepository _repository;
     private readonly PaymentPollingOptions _pollingOptions;
+    private readonly IBusinessMetrics _metrics;
     private readonly ILogger<OrderPlacedConsumer> _logger;
 
     public OrderPlacedConsumer(
         IPaymentGateway gateway,
         IPaymentRepository repository,
         IOptions<PaymentPollingOptions> pollingOptions,
+        IBusinessMetrics metrics,
         ILogger<OrderPlacedConsumer> logger)
     {
         _gateway = gateway;
         _repository = repository;
         _pollingOptions = pollingOptions.Value;
+        _metrics = metrics;
         _logger = logger;
     }
 
@@ -57,7 +60,11 @@ public sealed class OrderPlacedConsumer : IConsumer<OrderPlacedEvent>
             return;
         }
 
-        await context.Publish(new PaymentProcessedEvent(message.OrderId, message.UserId, payment.ToContractStatus()));
+        var contractStatus = payment.ToContractStatus();
+        await context.Publish(new PaymentProcessedEvent(message.OrderId, message.UserId, contractStatus));
+
+        // An outcome decided at creation (the simulated gateway) never goes through PaymentFinalizationService.
+        _metrics.PaymentFinalized(payment.Gateway, contractStatus);
 
         _logger.LogInformation("Payment for order {OrderId} resulted in {Status}", message.OrderId, result.Status);
     }

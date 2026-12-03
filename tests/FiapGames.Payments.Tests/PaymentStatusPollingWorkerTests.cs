@@ -15,6 +15,7 @@ public class PaymentStatusPollingWorkerTests
 {
     private readonly IPaymentRepository _repository = Substitute.For<IPaymentRepository>();
     private readonly IPublishEndpoint _publishEndpoint = Substitute.For<IPublishEndpoint>();
+    private readonly IBusinessMetrics _metrics = Substitute.For<IBusinessMetrics>();
     private readonly IPaymentStatusChecker _checker = Substitute.For<IPaymentStatusChecker>();
     private readonly PaymentPollingOptions _options = new() { InitialBackoffSeconds = 2, MaxBackoffSeconds = 30, MaxAttempts = 3 };
 
@@ -24,7 +25,7 @@ public class PaymentStatusPollingWorkerTests
         services.AddKeyedSingleton("abacatepay", (_, _) => _checker);
         var provider = services.BuildServiceProvider();
 
-        var finalizer = new PaymentFinalizationService(_repository, _publishEndpoint, Substitute.For<ILogger<PaymentFinalizationService>>());
+        var finalizer = new PaymentFinalizationService(_repository, _publishEndpoint, _metrics, Substitute.For<ILogger<PaymentFinalizationService>>());
         return new PaymentStatusPollingWorker(_repository, finalizer, provider, Options.Create(_options), Substitute.For<ILogger<PaymentStatusPollingWorker>>());
     }
 
@@ -47,6 +48,32 @@ public class PaymentStatusPollingWorkerTests
 
         Assert.Equal(PaymentAttemptStatus.Approved, payment.Status);
         await _publishEndpoint.Received(1).Publish(Arg.Any<PaymentProcessedEvent>(), Arg.Any<CancellationToken>());
+        _metrics.Received(1).PaymentFinalized("abacatepay", PaymentStatus.Approved);
+    }
+
+    [Fact]
+    public async Task FinalizeAsync_WhenAlreadyFinalized_DoesNotCountAgain()
+    {
+        var payment = ProcessingPayment();
+        _repository.GetByOrderIdAsync(payment.OrderId, Arg.Any<CancellationToken>()).Returns(payment);
+        var finalizer = new PaymentFinalizationService(_repository, _publishEndpoint, _metrics, Substitute.For<ILogger<PaymentFinalizationService>>());
+
+        Assert.True(await finalizer.FinalizeAsync(payment.OrderId, PaymentAttemptStatus.Rejected, "{}"));
+        Assert.False(await finalizer.FinalizeAsync(payment.OrderId, PaymentAttemptStatus.Rejected, "{}"));
+
+        _metrics.Received(1).PaymentFinalized("abacatepay", PaymentStatus.Rejected);
+        _metrics.ReceivedWithAnyArgs(1).PaymentFinalized(default!, default);
+    }
+
+    [Fact]
+    public async Task FinalizeAsync_WhenPaymentDoesNotExist_DoesNotCount()
+    {
+        _repository.GetByOrderIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns((Payment?)null);
+        var finalizer = new PaymentFinalizationService(_repository, _publishEndpoint, _metrics, Substitute.For<ILogger<PaymentFinalizationService>>());
+
+        Assert.False(await finalizer.FinalizeAsync(Guid.NewGuid(), PaymentAttemptStatus.Approved, "{}"));
+
+        _metrics.DidNotReceiveWithAnyArgs().PaymentFinalized(default!, default);
     }
 
     [Fact]
